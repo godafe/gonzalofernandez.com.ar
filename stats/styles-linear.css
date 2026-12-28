@@ -270,8 +270,9 @@ body {
   align-items: end;
 }
 
-#strikeRangeField { flex: 0 0 150px; }
-#vencimientoField { flex: 0 0 195px; }
+#strikeRangeField      { flex: 0 0 150px; }
+#vencimientoField      { flex: 0 0 195px; }
+#analizadorFiltersField { flex: 1 0 100%; }
 #fechaDesdeField  { flex: 0 0 120px; }
 #base1Field       { flex: 0 0 160px; }
 #swapField        { flex: 0 0 44px; }
@@ -1006,6 +1007,147 @@ tbody tr.live-row td:last-child {
   opacity: 0.5;
 }
 
+/* ─── Analizador ─────────────────────────────────────────────────────────── */
+.signal-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.signal-buy {
+  background: rgba(39, 166, 68, 0.15);
+  color: #27a644;
+  border: 1px solid rgba(39, 166, 68, 0.35);
+}
+.signal-sell {
+  background: rgba(225, 77, 77, 0.12);
+  color: #e14d4d;
+  border: 1px solid rgba(225, 77, 77, 0.35);
+}
+.signal-neutral {
+  background: rgba(144, 164, 174, 0.12);
+  color: var(--muted);
+  border: 1px solid rgba(144, 164, 174, 0.25);
+}
+
+.reco-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(116, 150, 189, 0.10);
+}
+.reco-item:last-child {
+  border-bottom: none;
+}
+.reco-label {
+  flex: 0 0 220px;
+  font-size: 0.82rem;
+  color: var(--label);
+}
+.reco-rank-bar {
+  flex: 1;
+  height: 5px;
+  background: rgba(116, 150, 189, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.reco-rank-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+.reco-item.reco-buy  .reco-rank-fill { background: #27a644; }
+.reco-item.reco-sell .reco-rank-fill { background: #e14d4d; }
+.reco-rank {
+  flex: 0 0 44px;
+  text-align: right;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.analizador-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.analizador-filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.analizador-filter-item input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  accent-color: var(--accent, #1f8fff);
+}
+
+.analizador-filter-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.15s;
+}
+
+.filter-barata {
+  background: rgba(39, 166, 68, 0.15);
+  color: #27a644;
+}
+
+.filter-cara {
+  background: rgba(225, 77, 77, 0.12);
+  color: #e14d4d;
+}
+
+.filter-neutral {
+  background: rgba(144, 164, 174, 0.12);
+  color: var(--muted);
+}
+
+.analizador-filter-item input:not(:checked) + .analizador-filter-badge {
+  opacity: 0.35;
+}
+
+.th-hint {
+  cursor: help;
+  text-decoration: underline dotted rgba(144, 164, 174, 0.5);
+  text-underline-offset: 3px;
+}
+
+.signal-badge[data-nav-griegas],
+.signal-badge[data-nav-chart] {
+  cursor: pointer;
+}
+
+.analizador-tooltip {
+  position: fixed;
+  z-index: 9999;
+  background: #0f1a2b;
+  color: #c5d6ef;
+  padding: 10px 14px;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  line-height: 1.7;
+  border: 1px solid rgba(100, 140, 190, 0.3);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+  max-width: 310px;
+  pointer-events: none;
+  white-space: normal;
+  word-break: break-word;
+}
+
 .legend-grid[hidden] {
   display: none !important;
 }
@@ -1184,9 +1326,39 @@ tbody tr.live-row td:last-child {
 .greeks-iv-chart-card { margin: 16px 0 0; }
 .greeks-iv-chart-card .chart-frame { height: 280px; }
 
-#tasasSection {
+#tasasSection,
+#analizadorSection,
+#liveChartSection {
   display: grid;
   gap: 16px;
+}
+
+.live-chart-container {
+  width: 100%;
+  min-height: 420px;
+}
+
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-chart-ticker-select {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.live-chart-formula-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: inherit;
+  white-space: nowrap;
 }
 
 #tasasSection .chart-frame { min-height: 420px; }

@@ -63,6 +63,7 @@ const CONFIG = {
   dbVersion: 1,
   dbStore: "datasets",
   dbKey: "history-HMD",
+  dbKeyIntraday: "intraday-Intradiario",
   defaultLotes: 100,
   defaultRelation: 1.6,
   defaultRateDays: 365,
@@ -126,6 +127,11 @@ const state = {
     griegasGammaChartCollapsed: false,
     griegasVegaChartCollapsed: false,
     griegasThetaChartCollapsed: false,
+    analizadorCallsCollapsed: false,
+    analizadorPutsCollapsed: false,
+    analizadorFigurasCollapsed: false,
+    analizadorRecoCollapsed: false,
+    liveChartCollapsed: false,
     showStatus: true,
     showConfig: true,
     showParametros: true,
@@ -141,6 +147,17 @@ const state = {
   availableVencimientos: [],
   rawPayload: null,
   rawLivePayload: null,
+  intradayData: [],
+  intradayLastTs: null,
+  intradayLastFetchAt: null,
+  isLoadingIntraday: false,
+  liveChartTicker: null,
+  liveChartMode: "single",
+  liveChartParams: null,
+  _costoRiChartData: null,
+  _liveChart: null,
+  _liveChartSeries: null,
+  _liveChartFitted: false,
   selectedFechaDesde: null,
   griegasSelectedStrike: null,
   griegasSelectedStrike2: null,
@@ -390,7 +407,35 @@ const elements = {
   statusHideButton: document.getElementById("statusHideButton"),
   configHideButton: document.getElementById("configHideButton"),
   parametrosHideButton: document.getElementById("parametrosHideButton"),
-  legendHideButton: document.getElementById("legendHideButton")
+  legendHideButton: document.getElementById("legendHideButton"),
+  analizadorModeButton: document.getElementById("analizadorModeButton"),
+  analizadorSection: document.getElementById("analizadorSection"),
+  analizadorCallsCollapseButton: document.getElementById("analizadorCallsCollapseButton"),
+  analizadorCallsPanelBody: document.getElementById("analizadorCallsPanelBody"),
+  analizadorCallsBody: document.getElementById("analizadorCallsBody"),
+  analizadorPutsCollapseButton: document.getElementById("analizadorPutsCollapseButton"),
+  analizadorPutsPanelBody: document.getElementById("analizadorPutsPanelBody"),
+  analizadorPutsBody: document.getElementById("analizadorPutsBody"),
+  analizadorFigurasCollapseButton: document.getElementById("analizadorFigurasCollapseButton"),
+  analizadorFigurasPanelBody: document.getElementById("analizadorFigurasPanelBody"),
+  analizadorFigurasBody: document.getElementById("analizadorFigurasBody"),
+  analizadorRecoCollapseButton: document.getElementById("analizadorRecoCollapseButton"),
+  analizadorRecoPanelBody: document.getElementById("analizadorRecoPanelBody"),
+  analizadorRecoBody: document.getElementById("analizadorRecoBody"),
+  analizadorFiltersField: document.getElementById("analizadorFiltersField"),
+  analizadorFilterBarata: document.getElementById("analizadorFilterBarata"),
+  analizadorFilterCara: document.getElementById("analizadorFilterCara"),
+  analizadorFilterNeutral: document.getElementById("analizadorFilterNeutral"),
+  analizadorFilterSinHistorial: document.getElementById("analizadorFilterSinHistorial"),
+  analizadorTooltipEl: document.getElementById("analizadorTooltipEl"),
+  distanciaFigurasField: document.getElementById("distanciaFigurasField"),
+  distanciaFigurasSelect: document.getElementById("distanciaFigurasSelect"),
+  liveChartModeButton:    document.getElementById("liveChartModeButton"),
+  liveChartSection:       document.getElementById("liveChartSection"),
+  liveChartCollapseButton: document.getElementById("liveChartCollapseButton"),
+  liveChartPanelBody:     document.getElementById("liveChartPanelBody"),
+  liveChartPurgeButton:   document.getElementById("liveChartPurgeButton"),
+  liveChartTickerSelect:  document.getElementById("liveChartTickerSelect")
 };
 
 elements.tableModeButton.addEventListener("click", () => setViewMode("table"));
@@ -400,6 +445,22 @@ elements.chainModeButton.addEventListener("click", () => setViewMode("chain"));
 elements.ratioModeButton.addEventListener("click", () => setViewMode("ratio"));
 elements.tasasModeButton.addEventListener("click", () => setViewMode("tasas"));
 elements.griegasModeButton.addEventListener("click", () => setViewMode("griegas"));
+elements.analizadorModeButton.addEventListener("click", () => setViewMode("analizador"));
+elements.liveChartModeButton.addEventListener("click", () => setViewMode("livechart"));
+elements.liveChartCollapseButton.addEventListener("click", () => togglePanel("liveChartCollapsed"));
+elements.liveChartPurgeButton.addEventListener("click", () => purgeIntradayData());
+elements.liveChartTickerSelect.addEventListener("change", () => {
+  state.liveChartMode = "single";
+  state.liveChartParams = null;
+  state.liveChartTicker = elements.liveChartTickerSelect.value;
+  state._liveChartFitted = false;
+  renderLiveChart();
+});
+elements.analizadorFilterBarata.addEventListener("change", () => { persistSettings({}); renderAnalizador(); });
+elements.analizadorFilterCara.addEventListener("change", () => { persistSettings({}); renderAnalizador(); });
+elements.analizadorFilterNeutral.addEventListener("change", () => { persistSettings({}); renderAnalizador(); });
+elements.analizadorFilterSinHistorial.addEventListener("change", () => { persistSettings({}); renderAnalizador(); });
+elements.distanciaFigurasSelect.addEventListener("change", () => { persistSettings({}); renderAnalizador(); });
 elements.tasaRInput.addEventListener("input", renderTable);
 elements.ggalOverrideLabel.addEventListener("dblclick", () => {
   if (!elements.ggalOverrideInput.hidden) {
@@ -474,6 +535,10 @@ elements.griegasDeltaChartCollapseButton.addEventListener("click", () => toggleP
 elements.griegasGammaChartCollapseButton.addEventListener("click", () => togglePanel("griegasGammaChartCollapsed"));
 elements.griegasVegaChartCollapseButton.addEventListener("click", () => togglePanel("griegasVegaChartCollapsed"));
 elements.griegasThetaChartCollapseButton.addEventListener("click", () => togglePanel("griegasThetaChartCollapsed"));
+elements.analizadorCallsCollapseButton.addEventListener("click", () => togglePanel("analizadorCallsCollapsed"));
+elements.analizadorPutsCollapseButton.addEventListener("click", () => togglePanel("analizadorPutsCollapsed"));
+elements.analizadorFigurasCollapseButton.addEventListener("click", () => togglePanel("analizadorFigurasCollapsed"));
+elements.analizadorRecoCollapseButton.addEventListener("click", () => togglePanel("analizadorRecoCollapsed"));
 elements.griegasTypeButton.addEventListener("click", () => {
   state.griegasOptionType = state.griegasOptionType === "call" ? "put" : "call";
   updateOptionTypeButton(elements.griegasTypeButton, state.griegasOptionType);
@@ -516,6 +581,20 @@ elements.ratioChartCollapseButton.addEventListener("click", () => togglePanel("r
 elements.costoPrimaryChartCollapseButton.addEventListener("click", () => togglePanel("costoPrimaryChartCollapsed"));
 elements.spreadChartCollapseButton.addEventListener("click", () => togglePanel("spreadChartCollapsed"));
 elements.costoRiChartCollapseButton.addEventListener("click", () => togglePanel("costoRiChartCollapsed"));
+elements.costoRiChart.addEventListener("dblclick", () => {
+  state.liveChartMode = "costoRi";
+  state._costoRiChartData = null;
+  state._liveChartFitted = false;
+  state.liveChartParams = {
+    base1Strike: Number(elements.base1Select.value),
+    base1Type: state.optionTypes.base1,
+    base2Strike: Number(elements.base2Select.value),
+    base2Type: state.optionTypes.base2,
+    lotes: clampInteger(elements.lotesInput.value, 1, 500, CONFIG.defaultLotes),
+    relation: clampDecimal(elements.relationInput.value, 0, 10, CONFIG.defaultRelation),
+  };
+  setViewMode("livechart");
+});
 elements.costoStraddleChartCollapseButton.addEventListener("click", () => togglePanel("costoStraddleChartCollapsed"));
 elements.multipleTableCollapseButton.addEventListener("click", () => togglePanel("multipleTableCollapsed"));
 elements.multipleRatioChartCollapseButton.addEventListener("click", () => togglePanel("multipleRatioChartCollapsed"));
@@ -937,23 +1016,31 @@ function renderTable() {
   const enrichedRows = rows.map((row) => addDerivedMetrics(row, lotes, relation, rateDays, state.optionTypes.base1, state.optionTypes.base2));
   const seriesStats = buildSeriesStats(enrichedRows);
   const rowsHtml = enrichedRows.map((row) => buildRowMarkup(row, seriesStats, combinationMode)).join("");
-  renderCharts(enrichedRows, combinationMode);
-  renderMultipleView(base1Strike, base2Strike, lotes, relation, rateDays, crossCount, combinationMode);
-  renderSpreadChain(strikeRangeAll);
-  renderRatioChain(strikeRangeAll);
-  renderGreeksChain(strikeRangeAll);
-  renderGreeksSimpleChain(strikeRangeAll);
-  renderTasasCharts(base1Strike, base2Strike);
-  syncMetricVisibility(combinationMode);
-  syncViewModeUi();
-  syncStatus();
-
   elements.tableBody.innerHTML = rowsHtml || `
     <tr>
       <td colspan="${combinationMode === "straddle" ? "9" : "11"}" class="placeholder">No hay datos para mostrar todavia.</td>
     </tr>
   `;
   renderCollapsedTablePreview(enrichedRows, seriesStats, combinationMode);
+  for (const [fn, args] of [
+    [renderCharts, [enrichedRows, combinationMode]],
+    [renderMultipleView, [base1Strike, base2Strike, lotes, relation, rateDays, crossCount, combinationMode]],
+    [renderSpreadChain, [strikeRangeAll]],
+    [renderRatioChain, [strikeRangeAll]],
+    [renderGreeksChain, [strikeRangeAll]],
+    [renderGreeksSimpleChain, [strikeRangeAll]],
+    [renderTasasCharts, [base1Strike, base2Strike]],
+    [renderAnalizador, []]
+  ]) {
+    try {
+      fn(...args);
+    } catch (err) {
+      console.error(`[renderTable] error en ${fn.name}:`, err);
+    }
+  }
+  syncMetricVisibility(combinationMode);
+  syncViewModeUi();
+  syncStatus();
 }
 
 function exportTableToClipboard() {
@@ -1112,9 +1199,11 @@ function addDerivedMetrics(row, lotes, relation, rateDays, optionType1, optionTy
   const spread = Math.abs(divide(costoBull, (row.strikeBase2 - row.strikeBase1) * lotes));
   const costoRi = (row.lastBase1 * lotes) - (row.lastBase2 * lotes * relation);
   const costoStraddle = row.lastBase1 + row.lastBase2;
+  const hasZeroLeg = row.lastBase1 === 0 || row.lastBase2 === 0;
 
   return {
     ...row,
+    hasZeroLeg,
     veBase1,
     veBase2,
     tasaBase1,
@@ -1143,6 +1232,12 @@ function buildSeriesStats(rows) {
     costoRi: getMetricStats(rows.map((row) => row.costoRi)),
     costoStraddle: getMetricStats(rows.map((row) => row.costoStraddle))
   };
+}
+
+function percentileOf(val, arr) {
+  if (!arr || !arr.length || !Number.isFinite(val)) return null;
+  const below = arr.filter(v => v <= val).length;
+  return (below / arr.length) * 100;
 }
 
 function getMetricStats(values) {
@@ -1276,7 +1371,7 @@ function getMetricExtreme(value, stats) {
 
 function applyStoredSettings() {
   const storedSettings = readStoredSettings();
-  state.viewMode = ["chart", "multiple", "chain", "ratio", "tasas", "griegas"].includes(storedSettings.viewMode)
+  state.viewMode = ["chart", "multiple", "chain", "ratio", "tasas", "griegas", "analizador", "livechart"].includes(storedSettings.viewMode)
     ? storedSettings.viewMode
     : "table";
   state.selectedFechaDesde = storedSettings.fechaDesde ?? null;
@@ -1319,6 +1414,10 @@ function applyStoredSettings() {
   state.panels.griegasGammaChartCollapsed = storedSettings.griegasGammaChartCollapsed === true;
   state.panels.griegasVegaChartCollapsed = storedSettings.griegasVegaChartCollapsed === true;
   state.panels.griegasThetaChartCollapsed = storedSettings.griegasThetaChartCollapsed === true;
+  state.panels.analizadorCallsCollapsed = storedSettings.analizadorCallsCollapsed === true;
+  state.panels.analizadorPutsCollapsed = storedSettings.analizadorPutsCollapsed === true;
+  state.panels.analizadorFigurasCollapsed = storedSettings.analizadorFigurasCollapsed === true;
+  state.panels.analizadorRecoCollapsed = storedSettings.analizadorRecoCollapsed === true;
   state.griegasOptionType = (storedSettings.griegasOptionType === "put") ? "put" : "call";
   state.griegasCruzar = storedSettings.griegasCruzar === true;
   state.griegasOptionType2 = (storedSettings.griegasOptionType2 === "put") ? "put" : "call";
@@ -1326,6 +1425,12 @@ function applyStoredSettings() {
   state.griegasSelectedStrike2 = Number.isFinite(storedSettings.griegasSelectedStrike2) && storedSettings.griegasSelectedStrike2 > 0 ? storedSettings.griegasSelectedStrike2 : null;
   elements.griegasCruzarCheck.checked = state.griegasCruzar;
   updateOptionTypeButton(elements.griegasBase2TypeButton, state.griegasOptionType2);
+  elements.analizadorFilterBarata.checked = storedSettings.analizadorFilterBarata !== false;
+  elements.analizadorFilterCara.checked = storedSettings.analizadorFilterCara !== false;
+  elements.analizadorFilterNeutral.checked = storedSettings.analizadorFilterNeutral !== false;
+  elements.analizadorFilterSinHistorial.checked = storedSettings.analizadorFilterSinHistorial !== false;
+  const distFig = storedSettings.distanciaFiguras;
+  elements.distanciaFigurasSelect.value = [1, 2, 3, 4].includes(distFig) ? String(distFig) : "1";
   state.panels.showStatus = storedSettings.showStatus !== false;
   state.panels.showConfig = storedSettings.showConfig !== false;
   state.panels.showParametros = storedSettings.showParametros !== false;
@@ -1395,6 +1500,11 @@ function applyStoredPanelStates() {
   state.panels.griegasGammaChartCollapsed = storedSettings.griegasGammaChartCollapsed === true;
   state.panels.griegasVegaChartCollapsed = storedSettings.griegasVegaChartCollapsed === true;
   state.panels.griegasThetaChartCollapsed = storedSettings.griegasThetaChartCollapsed === true;
+  state.panels.analizadorCallsCollapsed = storedSettings.analizadorCallsCollapsed === true;
+  state.panels.analizadorPutsCollapsed = storedSettings.analizadorPutsCollapsed === true;
+  state.panels.analizadorFigurasCollapsed = storedSettings.analizadorFigurasCollapsed === true;
+  state.panels.analizadorRecoCollapsed = storedSettings.analizadorRecoCollapsed === true;
+  state.panels.liveChartCollapsed = storedSettings.liveChartCollapsed === true;
   state.panels.showStatus = storedSettings.showStatus !== false;
   state.panels.showConfig = storedSettings.showConfig !== false;
   state.panels.showParametros = storedSettings.showParametros !== false;
@@ -1508,6 +1618,16 @@ function readStoredSettings() {
       griegasGammaChartCollapsed: parsed.griegasGammaChartCollapsed,
       griegasVegaChartCollapsed: parsed.griegasVegaChartCollapsed,
       griegasThetaChartCollapsed: parsed.griegasThetaChartCollapsed,
+      analizadorCallsCollapsed: parsed.analizadorCallsCollapsed,
+      analizadorPutsCollapsed: parsed.analizadorPutsCollapsed,
+      analizadorFigurasCollapsed: parsed.analizadorFigurasCollapsed,
+      analizadorRecoCollapsed: parsed.analizadorRecoCollapsed,
+      liveChartCollapsed: parsed.liveChartCollapsed,
+      analizadorFilterBarata: parsed.analizadorFilterBarata,
+      analizadorFilterCara: parsed.analizadorFilterCara,
+      analizadorFilterNeutral: parsed.analizadorFilterNeutral,
+      analizadorFilterSinHistorial: parsed.analizadorFilterSinHistorial,
+      distanciaFiguras: Number(parsed.distanciaFiguras),
       griegasOptionType: parsed.griegasOptionType,
       griegasCruzar: parsed.griegasCruzar === true,
       griegasOptionType2: parsed.griegasOptionType2,
@@ -1569,6 +1689,16 @@ function persistSettings(settings) {
       griegasGammaChartCollapsed: state.panels.griegasGammaChartCollapsed,
       griegasVegaChartCollapsed: state.panels.griegasVegaChartCollapsed,
       griegasThetaChartCollapsed: state.panels.griegasThetaChartCollapsed,
+      analizadorCallsCollapsed: state.panels.analizadorCallsCollapsed,
+      analizadorPutsCollapsed: state.panels.analizadorPutsCollapsed,
+      analizadorFigurasCollapsed: state.panels.analizadorFigurasCollapsed,
+      analizadorRecoCollapsed: state.panels.analizadorRecoCollapsed,
+      liveChartCollapsed: state.panels.liveChartCollapsed,
+      analizadorFilterBarata: elements.analizadorFilterBarata.checked,
+      analizadorFilterCara: elements.analizadorFilterCara.checked,
+      analizadorFilterNeutral: elements.analizadorFilterNeutral.checked,
+      analizadorFilterSinHistorial: elements.analizadorFilterSinHistorial.checked,
+      distanciaFiguras: Number(elements.distanciaFigurasSelect.value),
       griegasOptionType: state.griegasOptionType,
       griegasCruzar: state.griegasCruzar,
       griegasOptionType2: state.griegasOptionType2,
@@ -1585,8 +1715,9 @@ function persistSettings(settings) {
 }
 
 function setViewMode(mode) {
-  state.viewMode = ["chart", "multiple", "chain", "ratio", "tasas", "griegas"].includes(mode) ? mode : "table";
+  state.viewMode = ["chart", "multiple", "chain", "ratio", "tasas", "griegas", "analizador", "livechart"].includes(mode) ? mode : "table";
   syncViewModeUi();
+  if (state.viewMode === "livechart") void loadIntradayData();
   persistSettings({
     base1: Number(elements.base1Select.value),
     base2: Number(elements.base2Select.value),
@@ -1743,6 +1874,11 @@ function syncPanelUi() {
   syncSinglePanel(elements.griegasGammaChartCollapseButton, elements.griegasGammaChartPanelBody, state.panels.griegasGammaChartCollapsed);
   syncSinglePanel(elements.griegasVegaChartCollapseButton, elements.griegasVegaChartPanelBody, state.panels.griegasVegaChartCollapsed);
   syncSinglePanel(elements.griegasThetaChartCollapseButton, elements.griegasThetaChartPanelBody, state.panels.griegasThetaChartCollapsed);
+  syncSinglePanel(elements.analizadorCallsCollapseButton, elements.analizadorCallsPanelBody, state.panels.analizadorCallsCollapsed);
+  syncSinglePanel(elements.analizadorPutsCollapseButton, elements.analizadorPutsPanelBody, state.panels.analizadorPutsCollapsed);
+  syncSinglePanel(elements.analizadorFigurasCollapseButton, elements.analizadorFigurasPanelBody, state.panels.analizadorFigurasCollapsed);
+  syncSinglePanel(elements.analizadorRecoCollapseButton, elements.analizadorRecoPanelBody, state.panels.analizadorRecoCollapsed);
+  syncSinglePanel(elements.liveChartCollapseButton, elements.liveChartPanelBody, state.panels.liveChartCollapsed);
 }
 
 function syncSinglePanel(button, body, collapsed) {
@@ -1835,6 +1971,7 @@ function scheduleAutoRefresh() {
     syncStatus();
     state.autoRefreshTimerId = window.setTimeout(async () => {
       await loadLiveData();
+      if (state.viewMode === "livechart") void loadIntradayData();
       scheduleNext();
     }, state.autoRefreshSeconds * 1000);
   }
@@ -1854,6 +1991,8 @@ function syncViewModeUi() {
   const isRatio = state.viewMode === "ratio";
   const isTasas = state.viewMode === "tasas";
   const isGreigas = state.viewMode === "griegas";
+  const isAnalizador = state.viewMode === "analizador";
+  const isLiveChart = state.viewMode === "livechart";
   elements.tableModeButton.classList.toggle("is-active", isTable);
   elements.chartModeButton.classList.toggle("is-active", isChart);
   elements.multipleModeButton.classList.toggle("is-active", isMultiple);
@@ -1861,6 +2000,8 @@ function syncViewModeUi() {
   elements.ratioModeButton.classList.toggle("is-active", isRatio);
   elements.tasasModeButton.classList.toggle("is-active", isTasas);
   elements.griegasModeButton.classList.toggle("is-active", isGreigas);
+  elements.analizadorModeButton.classList.toggle("is-active", isAnalizador);
+  elements.liveChartModeButton.classList.toggle("is-active", isLiveChart);
   elements.tableModeButton.setAttribute("aria-selected", String(isTable));
   elements.chartModeButton.setAttribute("aria-selected", String(isChart));
   elements.multipleModeButton.setAttribute("aria-selected", String(isMultiple));
@@ -1868,6 +2009,8 @@ function syncViewModeUi() {
   elements.ratioModeButton.setAttribute("aria-selected", String(isRatio));
   elements.tasasModeButton.setAttribute("aria-selected", String(isTasas));
   elements.griegasModeButton.setAttribute("aria-selected", String(isGreigas));
+  elements.analizadorModeButton.setAttribute("aria-selected", String(isAnalizador));
+  elements.liveChartModeButton.setAttribute("aria-selected", String(isLiveChart));
   elements.tableSection.hidden = !isTable;
   elements.chartsSection.hidden = !isChart;
   elements.multipleSection.hidden = !isMultiple;
@@ -1875,6 +2018,8 @@ function syncViewModeUi() {
   elements.ratioSection.hidden = !isRatio;
   elements.tasasSection.hidden = !isTasas;
   elements.griegasSection.hidden = !isGreigas;
+  elements.analizadorSection.hidden = !isAnalizador;
+  elements.liveChartSection.hidden = !isLiveChart;
   elements.tableSection.classList.toggle("is-hidden-view", !isTable);
   elements.chartsSection.classList.toggle("is-hidden-view", !isChart);
   elements.multipleSection.classList.toggle("is-hidden-view", !isMultiple);
@@ -1882,9 +2027,11 @@ function syncViewModeUi() {
   elements.ratioSection.classList.toggle("is-hidden-view", !isRatio);
   elements.tasasSection.classList.toggle("is-hidden-view", !isTasas);
   elements.griegasSection.classList.toggle("is-hidden-view", !isGreigas);
-  const isChainLike = isChain || isRatio || isGreigas;
-  elements.strikeRangeField.hidden = !isChainLike;
-  elements.fechaDesdeField.hidden = isChain || isRatio;
+  elements.analizadorSection.classList.toggle("is-hidden-view", !isAnalizador);
+  elements.liveChartSection.classList.toggle("is-hidden-view", !isLiveChart);
+  const isChainLike = isChain || isRatio || isGreigas || isAnalizador || isLiveChart;
+  elements.strikeRangeField.hidden = !(isChain || isRatio || isGreigas);
+  elements.fechaDesdeField.hidden = isChain || isRatio || isAnalizador || isLiveChart;
   elements.base1Field.hidden = isChainLike;
   elements.swapField.hidden = isChainLike;
   elements.base2Field.hidden = isChainLike;
@@ -1895,10 +2042,12 @@ function syncViewModeUi() {
   elements.griegasTypeField.hidden = !isGreigas;
   elements.griegasSwapField.hidden  = !isGreigas || !state.griegasCruzar;
   elements.griegasBase2Field.hidden = !isGreigas || !state.griegasCruzar;
-  elements.tasaRField.hidden = !isGreigas;
-  elements.ggalOverrideField.hidden = !isGreigas;
-  elements.dteField.hidden = !isGreigas;
-  document.getElementById("legendDefault").hidden = isChain || isRatio || isTasas || isGreigas;
+  elements.tasaRField.hidden = !isGreigas && !isAnalizador;
+  elements.ggalOverrideField.hidden = !isGreigas && !isAnalizador;
+  elements.dteField.hidden = !isGreigas && !isAnalizador;
+  elements.analizadorFiltersField.hidden = !isAnalizador;
+  elements.distanciaFigurasField.hidden = !isAnalizador;
+  document.getElementById("legendDefault").hidden = isChain || isRatio || isTasas || isGreigas || isAnalizador || isLiveChart;
   document.getElementById("legendSpread").hidden  = !isChain;
   document.getElementById("legendRatio").hidden   = !isRatio;
   document.getElementById("legendGreeks").hidden  = !isGreigas;
@@ -1921,6 +2070,14 @@ function syncViewModeUi() {
       <span class="summary-dot-item"><span>&nu;</span><span>Vega</span></span>
       <span class="summary-dot-item"><span>&Theta;</span><span>Theta</span></span>
     </span>`;
+  } else if (isAnalizador) {
+    elements.legendCollapsedSummary.innerHTML = `<span class="summary-dots">
+      <span class="summary-dot-item"><span class="signal-badge signal-buy">■</span><span>Barata &lt;30%</span></span>
+      <span class="summary-dot-item"><span class="signal-badge signal-sell">■</span><span>Cara &gt;70%</span></span>
+      <span class="summary-dot-item"><span class="signal-badge signal-neutral">■</span><span>Neutral</span></span>
+    </span>`;
+  } else if (isLiveChart) {
+    elements.legendCollapsedSummary.innerHTML = `<span class="summary-dots"><span class="summary-dot-item"><span>Cotizaciones intradiarias GGAL</span></span></span>`;
   } else {
     elements.legendCollapsedSummary.innerHTML = `
       <span class="summary-dots">
@@ -2259,38 +2416,43 @@ function renderCharts(rows, combinationMode) {
 }
 
 function renderLineChart(chartKey, canvas, rows, config) {
-  const points = rows
-    .map((row) => ({
-      label: formatChartDate(row.fecha),
-      value: config.valueAccessor(row),
-      isLive: row.isLive
-    }))
-    .filter((point) => Number.isFinite(point.value));
+  const allPoints = rows.map((row) => ({
+    label: formatChartDate(row.fecha),
+    value: row.hasZeroLeg ? NaN : config.valueAccessor(row),
+    isLive: row.isLive
+  }));
 
-  if (!points.length) {
+  const finitePoints = allPoints.filter((point) => Number.isFinite(point.value));
+
+  if (!finitePoints.length) {
     destroyChart(chartKey);
     return;
   }
 
   destroyChart(chartKey);
 
-  const stats = getMetricStats(points.map((point) => point.value));
+  const stats = getMetricStats(finitePoints.map((point) => point.value));
   const specialIndices = {
-    min: points.findIndex((point) => isClose(point.value, stats.min)),
-    max: points.findIndex((point) => isClose(point.value, stats.max)),
-    mean: points.findIndex((point) => isClose(point.value, stats.nearestToMedian))
+    min: allPoints.findIndex((point) => isClose(point.value, stats.min)),
+    max: allPoints.findIndex((point) => isClose(point.value, stats.max)),
+    mean: allPoints.findIndex((point) => isClose(point.value, stats.nearestToMedian))
   };
-  const liveIndex = points.findIndex((point) => point.isLive);
-  const lastSessionIndex = liveIndex === -1 && points.length ? points.length - 1 : -1;
+  const liveIndex = allPoints.findIndex((point) => point.isLive);
+  const lastSessionIndex = liveIndex === -1
+    ? getLastFiniteIndex(allPoints.map((p) => p.value), -1)
+    : -1;
+  const nanIndexSet = new Set(
+    allPoints.reduce((acc, p, i) => { if (!Number.isFinite(p.value)) acc.push(i); return acc; }, [])
+  );
 
   state.charts[chartKey] = new Chart(canvas, {
     type: "line",
     data: {
-      labels: points.map((point) => point.label),
+      labels: allPoints.map((point) => point.label),
       datasets: [
         {
           label: `${config.title} mediana`,
-          data: points.map(() => stats.median),
+          data: allPoints.map(() => stats.median),
           borderColor: "rgba(255, 255, 255, 0.75)",
           borderWidth: 1.5,
           borderDash: [6, 6],
@@ -2303,12 +2465,15 @@ function renderLineChart(chartKey, canvas, rows, config) {
         },
         {
           label: config.title,
-          data: points.map((point) => point.value),
+          data: allPoints.map((point) => point.value),
           borderColor: config.color,
           backgroundColor: withAlphaFromHex(config.color, 0.18),
           borderWidth: 2,
           segment: {
-            borderDash: (context) => getLiveSegmentBorderDash(context, liveIndex)
+            borderDash: (context) => {
+              if (nanIndexSet.has(context.p0DataIndex) || nanIndexSet.has(context.p1DataIndex)) return [4, 4];
+              return getLiveSegmentBorderDash(context, liveIndex);
+            }
           },
           tension: 0.28,
           fill: false,
@@ -2387,7 +2552,7 @@ function renderLineChart(chartKey, canvas, rows, config) {
         }
       }
     },
-    plugins: [createPointLabelPlugin(chartKey, points, specialIndices, config, liveIndex, lastSessionIndex)]
+    plugins: [createPointLabelPlugin(chartKey, allPoints, specialIndices, config, liveIndex, lastSessionIndex)]
   });
 }
 
@@ -2564,7 +2729,9 @@ function renderAggregateLineChart(chartKey, canvas, seriesList, config) {
     const pointMap = new Map(seriesEntry.rows.map((row) => [formatChartDate(row.fecha), row]));
     const values = labels.map((label) => {
       const row = pointMap.get(label);
-      return row ? row[config.valueKey] : NaN;
+      if (!row) return NaN;
+      if (row.hasZeroLeg) return NaN;
+      return row[config.valueKey];
     });
     const stats = getMetricStats(values);
     const specialIndices = {
@@ -2575,6 +2742,9 @@ function renderAggregateLineChart(chartKey, canvas, seriesList, config) {
     const liveIndex = labels.findIndex((label) => pointMap.get(label)?.isLive);
     const lastFiniteIndex = getLastFiniteIndex(values, liveIndex);
     const color = palette[index % palette.length];
+    const nanSet = new Set(
+      values.reduce((acc, v, i) => { if (!Number.isFinite(v)) acc.push(i); return acc; }, [])
+    );
 
     datasets.push({
       label: `${seriesEntry.label} mediana`,
@@ -2598,7 +2768,10 @@ function renderAggregateLineChart(chartKey, canvas, seriesList, config) {
       backgroundColor: withAlphaFromHex(color, 0.18),
       borderWidth: 2,
       segment: {
-        borderDash: (context) => getLiveSegmentBorderDash(context, liveIndex)
+        borderDash: (context) => {
+          if (nanSet.has(context.p0DataIndex) || nanSet.has(context.p1DataIndex)) return [4, 4];
+          return getLiveSegmentBorderDash(context, liveIndex);
+        }
       },
       tension: 0.28,
       fill: false,
@@ -2916,6 +3089,7 @@ function createPointLabelPlugin(chartKey, points, specialIndices, config, liveIn
         }
 
         const point = points[index];
+        if (!point || !Number.isFinite(point.value)) return;
         const label = config.labelFormatter(point.value);
         const placement = chooseSpecialLabelPlacement(chart, element, label, ctx);
         const kind = index === specialIndices.min
@@ -3575,6 +3749,85 @@ function getCompoundRate(strike, optionPrice, ggal, daysToOpex, rateDays, option
   return Math.pow(1 + (ggal + optionPrice - strike) / ggal, exponent) - 1;
 }
 
+const ANALIZADOR_MIN_HIST_SAMPLES = 5;
+
+function analizadorIsNearMoney(strike, ggal, band) {
+  if (!Number.isFinite(ggal) || ggal <= 0) return false;
+  const m = strike / ggal;
+  return m >= (1 - band) && m <= (1 + band);
+}
+
+function getAnalizadorHistVeRatios(strike, isCall, band) {
+  const result = [];
+  for (const entry of state.historyByDate) {
+    if (!Number.isFinite(entry.ggal) || entry.ggal <= 0) continue;
+    if (!analizadorIsNearMoney(strike, entry.ggal, band)) continue;
+    const sk = strikeKey(strike);
+    const price = isCall ? entry.calls?.[sk] : entry.puts?.[sk];
+    if (!Number.isFinite(price) || price <= 0) continue;
+    const ve = getBaseExtrinsicValue(strike, price, entry.ggal, isCall ? "call" : "put");
+    const ratio = ve / entry.ggal;
+    if (Number.isFinite(ratio) && ratio >= 0) result.push(ratio);
+  }
+  return result.sort((a, b) => a - b);
+}
+
+function getAnalizadorHistIVs(strike, isCall, band, r) {
+  const result = [];
+  for (const entry of state.historyByDate) {
+    if (!Number.isFinite(entry.ggal) || entry.ggal <= 0) continue;
+    if (!analizadorIsNearMoney(strike, entry.ggal, band)) continue;
+    const sk = strikeKey(strike);
+    const price = isCall ? entry.calls?.[sk] : entry.puts?.[sk];
+    if (!Number.isFinite(price) || price <= 0) continue;
+    const dte = getDaysToOpex(entry.fechaRaw);
+    if (!Number.isFinite(dte) || dte <= 0) continue;
+    const T = dte / 365;
+    const iv = greeksBSComputeIV(price, entry.ggal, strike, T, r, isCall);
+    if (Number.isFinite(iv) && iv > 0) result.push(iv);
+  }
+  return result.sort((a, b) => a - b);
+}
+
+function getAnalizadorHistFiguraCost(s1, s2, figureType, band) {
+  const result = [];
+  const sk1 = strikeKey(s1);
+  const sk2 = strikeKey(s2);
+  const width = s2 - s1;
+  if (width <= 0) return result;
+  for (const entry of state.historyByDate) {
+    if (!Number.isFinite(entry.ggal) || entry.ggal <= 0) continue;
+    if (!analizadorIsNearMoney(s1, entry.ggal, band)) continue;
+    if (!analizadorIsNearMoney(s2, entry.ggal, band)) continue;
+    const c1 = entry.calls?.[sk1], c2 = entry.calls?.[sk2];
+    const p1 = entry.puts?.[sk1],  p2 = entry.puts?.[sk2];
+    let norm;
+    if (figureType === "bullcall") {
+      if (!Number.isFinite(c1) || !Number.isFinite(c2)) continue;
+      norm = (c1 - c2) / width;
+    } else if (figureType === "bearput") {
+      if (!Number.isFinite(p1) || !Number.isFinite(p2)) continue;
+      norm = (p2 - p1) / width;
+    } else if (figureType === "callratio") {
+      if (!Number.isFinite(c1) || !Number.isFinite(c2)) continue;
+      norm = Math.abs(c1 - 2 * c2) / entry.ggal;
+    } else if (figureType === "putratio") {
+      if (!Number.isFinite(p1) || !Number.isFinite(p2)) continue;
+      norm = Math.abs(p2 - 2 * p1) / entry.ggal;
+    } else if (figureType === "callri") {
+      if (!Number.isFinite(c1) || !Number.isFinite(c2)) continue;
+      norm = (2 * c2 - c1) / entry.ggal;
+    } else if (figureType === "putri") {
+      if (!Number.isFinite(p1) || !Number.isFinite(p2)) continue;
+      norm = (2 * p1 - p2) / entry.ggal;
+    } else {
+      continue;
+    }
+    if (Number.isFinite(norm)) result.push(norm);
+  }
+  return result.sort((a, b) => a - b);
+}
+
 function parseLocaleNumber(value) {
   if (typeof value === "number") {
     return Number.isFinite(value) ? value : NaN;
@@ -3999,6 +4252,412 @@ async function clearCachedPayload() {
   });
 }
 
+// ─── Live Chart / Intraday ────────────────────────────────────────────────────
+
+async function loadCachedIntradayData() {
+  const db = await openCacheDb();
+  return new Promise((resolve) => {
+    const transaction = db.transaction(CONFIG.dbStore, "readonly");
+    const store = transaction.objectStore(CONFIG.dbStore);
+    const request = store.get(CONFIG.dbKeyIntraday);
+    request.onsuccess = () => {
+      db.close();
+      resolve(request.result?.data ?? []);
+    };
+    request.onerror = () => { db.close(); resolve([]); };
+  });
+}
+
+async function saveIntradayDataToCache(data) {
+  const db = await openCacheDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(CONFIG.dbStore, "readwrite");
+    const store = transaction.objectStore(CONFIG.dbStore);
+    const request = store.put({ data, savedAt: new Date().toISOString() }, CONFIG.dbKeyIntraday);
+    request.onsuccess = () => { db.close(); resolve(); };
+    request.onerror = () => { db.close(); reject(request.error); };
+  });
+}
+
+async function clearIntradayCache() {
+  const db = await openCacheDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(CONFIG.dbStore, "readwrite");
+    const store = transaction.objectStore(CONFIG.dbStore);
+    const request = store.delete(CONFIG.dbKeyIntraday);
+    request.onsuccess = () => { db.close(); resolve(); };
+    request.onerror = () => { db.close(); reject(request.error); };
+  });
+}
+
+async function _dbGet(key) {
+  const db = await openCacheDb();
+  return new Promise((resolve) => {
+    const t = db.transaction(CONFIG.dbStore, "readonly");
+    const req = t.objectStore(CONFIG.dbStore).get(key);
+    req.onsuccess = () => { db.close(); resolve(req.result ?? null); };
+    req.onerror = () => { db.close(); resolve(null); };
+  });
+}
+
+async function _dbPut(key, value) {
+  const db = await openCacheDb();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(CONFIG.dbStore, "readwrite");
+    const req = t.objectStore(CONFIG.dbStore).put(value, key);
+    req.onsuccess = () => { db.close(); resolve(); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+
+function _costoRiCacheKey(params) {
+  return `costoRi-${params.base1Strike}${params.base1Type[0]}-${params.base2Strike}${params.base2Type[0]}-${params.lotes}-${params.relation}`;
+}
+
+async function loadCachedCostoRi(params) {
+  const row = await _dbGet(_costoRiCacheKey(params));
+  if (!row) return null;
+  // Solo es válido si fue calculado con el mismo snapshot intradiario
+  if (row.intradayLastTs !== state.intradayLastTs) return null;
+  return row.series ?? null;
+}
+
+async function saveCostoRiCache(params, series) {
+  await _dbPut(_costoRiCacheKey(params), {
+    series,
+    intradayLastTs: state.intradayLastTs,
+    savedAt: new Date().toISOString(),
+  });
+}
+
+async function _ensureCostoRiCache() {
+  const p = state.liveChartParams;
+  if (!p) return;
+
+  // Si ya está computado en memoria para este snapshot, renderizar directamente
+  if (state._costoRiChartData) {
+    renderLiveChart();
+    return;
+  }
+
+  // Intentar cargar desde IndexedDB
+  try {
+    const cached = await loadCachedCostoRi(p);
+    if (cached) {
+      state._costoRiChartData = cached;
+      renderLiveChart();
+      return;
+    }
+  } catch (e) {
+    console.warn("[LiveChart] no se pudo leer cache costoRi", e);
+  }
+
+  // Calcular desde los datos intradiarios
+  if (state.intradayData.length === 0) return;
+
+  const t1 = _findIntradayTicker(p.base1Strike, p.base1Type);
+  const t2 = _findIntradayTicker(p.base2Strike, p.base2Type);
+  if (!t1 || !t2) {
+    console.warn("[LiveChart] no se encontraron tickers para RC/RI", p);
+    return;
+  }
+
+  const map1 = new Map();
+  const map2 = new Map();
+  for (const row of state.intradayData) {
+    if (row.price == null) continue;
+    if (row.ticker === t1) map1.set(row.time, row.price);
+    if (row.ticker === t2) map2.set(row.time, row.price);
+  }
+
+  const series = [];
+  for (const [time, price1] of map1) {
+    const price2 = map2.get(time);
+    if (price2 != null) {
+      series.push({ time, value: (price1 - price2 * p.relation) * p.lotes });
+    }
+  }
+  series.sort((a, b) => a.time - b.time);
+
+  state._costoRiChartData = series;
+  void saveCostoRiCache(p, series);
+  renderLiveChart();
+}
+
+function getIntradayUrl(afterTs) {
+  const base = CONFIG.liveUrlBase.replace("endpoint=Live", "endpoint=intraday_incremental") + "&sheet=Intradiario";
+  if (afterTs) return `${base}&after_ts=${encodeURIComponent(afterTs)}`;
+  return base;
+}
+
+function getIntradayDefaultAfterTs() {
+  const now = new Date();
+  const dow = now.getDay();
+  const daysFromMonday = (dow === 0 ? 6 : dow - 1);
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - daysFromMonday);
+  monday.setHours(10, 30, 0, 0);
+  return _formatIntradayTs(monday);
+}
+
+function _parseIntradayRawTs(raw) {
+  // raw format: 'DD/MM/YY HH:MM' e.g. '24/11/26 18:09'
+  const [datePart, timePart] = raw.trim().split(" ");
+  const [dd, mm, yy] = datePart.split("/");
+  const [hh, min] = timePart.split(":");
+  // Date.UTC: lightweight-charts renders in UTC, so we store ART market hours AS UTC
+  // so the chart shows 10:30 instead of 13:30 (which would happen with local→UTC conversion)
+  return new Date(Date.UTC(2000 + Number(yy), Number(mm) - 1, Number(dd), Number(hh), Number(min), 0));
+}
+
+function _formatIntradayTs(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d} ${hh}:${mm}:00`;
+}
+
+function parseIntradayPayload(payload) {
+  const values = payload?.values;
+  if (!Array.isArray(values) || values.length < 2) return [];
+  // values[0] = header: ['Fecha','Ticker','Last','Strike','Bid','Offer','Var%','High','Low','Volumen']
+  return values.slice(1)
+    .filter(r => r && r[0] && r[1])
+    .map(r => {
+      const rawTs = r[0];
+      const d = _parseIntradayRawTs(rawTs);
+      const time = Math.floor(d.getTime() / 1000);
+      const last = r[2] !== "---" && r[2] !== "" ? Number(r[2]) : null;
+      const bid  = r[4] !== "---" && r[4] !== "" ? Number(r[4]) : null;
+      const offer = r[5] !== "---" && r[5] !== "" ? Number(r[5]) : null;
+      const price = last ?? (bid != null && offer != null ? (bid + offer) / 2 : bid ?? offer ?? null);
+      return { time, ticker: String(r[1]), strike: r[3], price, rawTs };
+    });
+}
+
+async function loadIntradayData() {
+  if (state.isLoadingIntraday) return;
+
+  // En modo costoRi con datos ya cargados, calcular/renderizar sin re-fetchar
+  if (state.liveChartMode === "costoRi" && state.intradayData.length > 0) {
+    void _ensureCostoRiCache();
+    return;
+  }
+
+  // Throttle: no fetchar más de una vez por minuto (datos con resolución de 1 min)
+  const now = Date.now();
+  if (state.intradayLastFetchAt && (now - state.intradayLastFetchAt) < 60_000) {
+    renderLiveChart();
+    return;
+  }
+
+  state.isLoadingIntraday = true;
+  state.intradayLastFetchAt = now;
+  try {
+    if (state.intradayData.length === 0) {
+      try {
+        const cached = await loadCachedIntradayData();
+        if (cached.length > 0) {
+          // Auto-purge si el caché tiene timestamps de antes de 2026 (parse incorrecto anterior)
+          const minValid = Date.UTC(2026, 0, 1) / 1000;
+          if (cached[0].time < minValid) {
+            console.warn("[LiveChart] caché con timestamps incorrectos — purgando automáticamente");
+            await clearIntradayCache();
+          } else {
+            state.intradayData = cached;
+            state.intradayLastTs = _maxIntradayTs(cached);
+          }
+        }
+      } catch (e) {
+        console.warn("[LiveChart] no se pudo leer cache intraday", e);
+      }
+    }
+
+    const afterTs = state.intradayLastTs ?? getIntradayDefaultAfterTs();
+    const res = await fetch(getIntradayUrl(afterTs), { cache: "no-store" });
+    if (!res.ok) throw new Error(`intraday fetch error ${res.status}`);
+    const payload = await res.json();
+    const newPoints = parseIntradayPayload(payload);
+    if (newPoints.length > 0) {
+      state.intradayData = [...state.intradayData, ...newPoints];
+      state.intradayLastTs = _maxIntradayTs(newPoints);
+      void saveIntradayDataToCache(state.intradayData);
+      console.log(`[LiveChart] +${newPoints.length} puntos | next after_ts: ${state.intradayLastTs}`);
+    } else {
+      console.log("[LiveChart] sin datos nuevos");
+    }
+  } catch (e) {
+    console.warn("[LiveChart] no se pudo cargar intraday", e);
+  } finally {
+    state.isLoadingIntraday = false;
+  }
+
+  if (state.liveChartMode === "costoRi") {
+    void _ensureCostoRiCache();
+  } else {
+    renderLiveChart();
+  }
+}
+
+function _maxIntradayTs(points) {
+  let maxTime = -Infinity;
+  let maxRaw = null;
+  for (const p of points) {
+    if (p.time > maxTime) { maxTime = p.time; maxRaw = p.rawTs; }
+  }
+  if (!maxRaw) return null;
+  // +1 min: el servidor devuelve rows donde fecha >= after_ts (inclusive),
+  // así la próxima llamada recibe solo datos POSTERIORES a este lote
+  const d = _parseIntradayRawTs(maxRaw);
+  d.setUTCMinutes(d.getUTCMinutes() + 1);
+  return _formatIntradayTs(d);
+}
+
+async function purgeIntradayData() {
+  state.liveChartMode = "single";
+  state.liveChartParams = null;
+  state._costoRiChartData = null;
+  state.intradayData = [];
+  state.intradayLastTs = null;
+  state.intradayLastFetchAt = null;
+  state._liveChartFitted = false;
+  if (state._liveChart) {
+    state._liveChart.remove();
+    state._liveChart = null;
+    state._liveChartSeries = null;
+  }
+  try { await clearIntradayCache(); } catch (e) { console.warn("[LiveChart] error al purgar cache", e); }
+  await loadIntradayData();
+}
+
+function _findIntradayTicker(strike, optionType) {
+  const typeChar = optionType === "put" ? "V" : "C";
+  const strikeStr = String(Math.round(strike));
+  const tickers = [...new Set(state.intradayData.map(r => r.ticker))];
+  const ven = state.selectedVencimiento ?? "";
+  const withVen = tickers.find(t =>
+    t.length > 3 && t[3] === typeChar && t.includes(strikeStr) && t.endsWith(ven)
+  );
+  if (withVen) return withVen;
+  return tickers.find(t => t.length > 3 && t[3] === typeChar && t.includes(strikeStr)) ?? null;
+}
+
+function _defaultIntradayTicker(tickers) {
+  const ggal = state.liveEntry?.ggal ?? getLatestHistoricalGgal();
+  if (!Number.isFinite(ggal) || !tickers.length) return tickers[0] ?? null;
+
+  const withStrike = tickers
+    .map(t => ({ ticker: t, strike: Number(t.match(/\d+/)?.[0] ?? 0) }))
+    .filter(t => t.strike > 0 && t.strike <= ggal);
+
+  if (!withStrike.length) return tickers[0];
+  const maxStrike = Math.max(...withStrike.map(t => t.strike));
+  const atStrike = withStrike.filter(t => t.strike === maxStrike);
+  const call = atStrike.find(t => /C/i.test(t.ticker.replace(/^[A-Z]{3}/, "")));
+  return (call ?? atStrike[0]).ticker;
+}
+
+function _syncLiveChartTickerSelect() {
+  const select = elements.liveChartTickerSelect;
+  if (!select) return;
+
+  if (state.liveChartMode === "costoRi" && state.liveChartParams) {
+    select.style.display = "none";
+    return;
+  }
+
+  select.style.display = "";
+  const tickers = [...new Set(state.intradayData.map(r => r.ticker))].sort();
+  const current = select.value;
+  select.innerHTML = tickers.map(t => `<option value="${t}">${t}</option>`).join("");
+  if (tickers.includes(current)) {
+    select.value = current;
+  } else if (!state.liveChartTicker && tickers.length > 0) {
+    state.liveChartTicker = _defaultIntradayTicker(tickers);
+    select.value = state.liveChartTicker;
+  } else if (state.liveChartTicker && tickers.includes(state.liveChartTicker)) {
+    select.value = state.liveChartTicker;
+  } else if (tickers.length > 0) {
+    state.liveChartTicker = tickers[0];
+    select.value = tickers[0];
+  }
+}
+
+function renderLiveChart() {
+  if (state.viewMode !== "livechart") return;
+  const container = document.getElementById("liveChartContainer");
+  if (!container) return;
+
+  _syncLiveChartTickerSelect();
+
+  if (!state._liveChart) {
+    state._liveChart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: 420,
+      layout: { background: { color: "transparent" }, textColor: "#c9d1d9" },
+      grid: { vertLines: { color: "#2a2d35" }, horzLines: { color: "#2a2d35" } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      timeScale: { timeVisible: true, secondsVisible: false },
+    });
+    state._liveChartSeries = state._liveChart.addLineSeries({
+      color: "#27a644",
+      lineWidth: 2,
+      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    });
+    const resizeObserver = new ResizeObserver(() => {
+      if (state._liveChart) state._liveChart.applyOptions({ width: container.clientWidth });
+    });
+    resizeObserver.observe(container);
+  }
+
+  // Actualizar label de fórmula en el header
+  const formulaLabel = document.getElementById("liveChartFormulaLabel");
+  if (formulaLabel) {
+    if (state.liveChartMode === "costoRi" && state.liveChartParams) {
+      const p = state.liveChartParams;
+      const t1 = _findIntradayTicker(p.base1Strike, p.base1Type) ?? String(p.base1Strike);
+      const t2 = _findIntradayTicker(p.base2Strike, p.base2Type) ?? String(p.base2Strike);
+      formulaLabel.textContent = `${t1} / ${p.relation} × ${t2}`;
+      formulaLabel.hidden = false;
+    } else {
+      formulaLabel.hidden = true;
+    }
+  }
+
+  let chartData;
+
+  if (state.liveChartMode === "costoRi") {
+    // Usar datos pre-computados (cargados por _ensureCostoRiCache)
+    if (!state._costoRiChartData) return;
+    chartData = state._costoRiChartData;
+  } else {
+    if (state.intradayData.length === 0) return;
+    const ticker = state.liveChartTicker;
+    if (!ticker) return;
+    const byTime = new Map();
+    for (const row of state.intradayData) {
+      if (row.ticker === ticker && row.price != null) {
+        byTime.set(row.time, row.price);
+      }
+    }
+    chartData = [...byTime.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([time, value]) => ({ time, value }));
+  }
+
+  if (chartData.length > 0) {
+    state._liveChartSeries.setData(chartData);
+    if (!state._liveChartFitted) {
+      state._liveChart.timeScale().fitContent();
+      state._liveChartFitted = true;
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 function renderSpreadChain(strikeRangeAll = false) {
   const entry = state.liveEntry;
   const allStrikes = state.availableStrikes; // sorted ascending
@@ -4365,7 +5024,7 @@ function renderGreeksChain(strikeRangeAll = false) {
 
   if (elements.ggalOverrideInput.hidden) {
     elements.ggalOverrideLabel.textContent = Number.isFinite(entry.ggal)
-      ? formatNumber(entry.ggal, 0)
+      ? formatNumber(entry.ggal, 2)
       : "--";
   }
   if (elements.dteInput.hidden) {
@@ -5583,12 +6242,6 @@ function renderTasasRankChart(base1Strike, base2Strike) {
     .filter((v) => v !== null)
     .sort((a, b) => a - b);
 
-  const percentileOf = (val, sortedArr) => {
-    if (!sortedArr.length) return null;
-    const below = sortedArr.filter((v) => v <= val).length;
-    return (below / sortedArr.length) * 100;
-  };
-
   const labels = [];
   const ven1Data = [];
   const ven2Data = [];
@@ -6084,3 +6737,416 @@ function renderTasasPrimaChart(base1Strike, base2Strike) {
     }
   });
 }
+
+// ─── Analizador ──────────────────────────────────────────────────────────────
+
+function analizadorSignalBadge(rank, buyLabel, sellLabel, tooltip, extraAttrs = '') {
+  const tip = tooltip ? ` data-tooltip="${tooltip.replace(/"/g, '&quot;')}"` : '';
+  if (rank === null || !Number.isFinite(rank)) {
+    return `<span class="signal-badge signal-neutral"${tip}${extraAttrs}>Sin historial</span>`;
+  }
+  if (rank < 30) return `<span class="signal-badge signal-buy"${tip}${extraAttrs}>${buyLabel}</span>`;
+  if (rank > 70) return `<span class="signal-badge signal-sell"${tip}${extraAttrs}>${sellLabel}</span>`;
+  return `<span class="signal-badge signal-neutral"${tip}${extraAttrs}>Neutral</span>`;
+}
+
+function analizadorBuildSingleTooltip(row) {
+  const veRankStr = row.veRank !== null && Number.isFinite(row.veRank) ? `${row.veRank.toFixed(2)}%` : 'sin datos';
+  const ivRankStr = row.ivRank !== null && Number.isFinite(row.ivRank) ? `${row.ivRank.toFixed(2)}%` : 'sin datos';
+  const veRatioStr = `${(row.veRatio * 100).toFixed(2)}%`;
+  const ivStr = (row.iv !== null && Number.isFinite(row.iv)) ? `${(row.iv * 100).toFixed(2)}%` : 'sin DTE';
+  const signalDir = analizadorCombinedSignal(row.veRank, row.ivRank);
+  const signalLabel = signalDir === null ? 'Sin historial suficiente'
+    : signalDir < 0 ? `Barata → ${row.isCall ? 'Comprar Call' : 'Comprar Put'}`
+    : signalDir > 0 ? `Cara → ${row.isCall ? 'Vender Call' : 'Vender Put'}`
+    : 'Neutral';
+  const lines = [
+    `VE/Spot: ${veRatioStr} → rank ${veRankStr}`,
+    `IV: ${ivStr} → rank ${ivRankStr}`,
+    `Señal: ${signalLabel}`,
+    `Muestras: VE ${row.histVeCount}${row.histIvCount ? ` | IV ${row.histIvCount}` : ''} (±30% moneyness)`
+  ];
+  if (row.histVeCount < ANALIZADOR_MIN_HIST_SAMPLES) {
+    lines.unshift(`⚠ Historial insuficiente (mín. ${ANALIZADOR_MIN_HIST_SAMPLES} sesiones)`);
+  }
+  return lines.join('\n');
+}
+
+function analizadorBuildFiguraTooltip(row) {
+  const normStr = Number.isFinite(row.norm) ? `${(row.norm * 100).toFixed(2)}%` : '--';
+  const rankStr = row.rank !== null && Number.isFinite(row.rank) ? `${row.rank.toFixed(2)}%` : 'sin datos';
+  const signalLabel = row.rank === null ? 'Sin historial suficiente'
+    : row.rank < 30 ? row.buyLabel
+    : row.rank > 70 ? row.sellLabel
+    : 'Neutral';
+  const lines = [
+    `${row.name}: ${formatNumber(row.s1, 0)} / ${formatNumber(row.s2, 0)}`,
+    `Costo norm.: ${normStr} del spread/subyacente`,
+    `Rank histórico: ${rankStr}`,
+    `Señal: ${signalLabel}`,
+    `Muestras: ${row.histCount} sesiones (±30% moneyness)`
+  ];
+  if (row.histCount < ANALIZADOR_MIN_HIST_SAMPLES) {
+    lines.splice(1, 0, `⚠ Historial insuficiente (mín. ${ANALIZADOR_MIN_HIST_SAMPLES})`);
+  }
+  return lines.join('\n');
+}
+
+function analizadorRankCell(rank) {
+  if (rank === null || !Number.isFinite(rank)) return `<td>--</td>`;
+  return `<td>${rank.toFixed(2)}%</td>`;
+}
+
+function analizadorCombinedSignal(veRank, ivRank) {
+  const veDir = veRank !== null && Number.isFinite(veRank) ? (veRank < 30 ? -1 : veRank > 70 ? 1 : 0) : null;
+  const ivDir = ivRank !== null && Number.isFinite(ivRank) ? (ivRank < 30 ? -1 : ivRank > 70 ? 1 : 0) : null;
+  if (veDir === null && ivDir === null) return null;
+  if (veDir === ivDir && veDir !== 0) return veDir;
+  if (veDir === null) return ivDir;
+  if (ivDir === null) return veDir;
+  if (veDir !== 0 || ivDir !== 0) {
+    if (veDir === ivDir) return veDir;
+    if (veDir !== 0 && ivDir === 0) return veDir;
+    if (ivDir !== 0 && veDir === 0) return ivDir;
+  }
+  return 0;
+}
+
+function renderAnalizadorSingleTable(rows, tbody, filters) {
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="placeholder">Sin strikes cercanos con datos.</td></tr>`;
+    return;
+  }
+  const visibleRows = rows.filter(r => {
+    const dir = analizadorCombinedSignal(r.veRank, r.ivRank);
+    if (dir === null) return filters.showSinHistorial;
+    if (dir < 0) return filters.showBarata;
+    if (dir > 0) return filters.showCara;
+    return filters.showNeutral;
+  });
+  if (!visibleRows.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="placeholder">Todos los strikes están ocultos por los filtros.</td></tr>`;
+    return;
+  }
+  const html = visibleRows.map(r => {
+    const isCall = r.isCall;
+    const buyLabel = isCall ? "Barata · Comprar Call" : "Barata · Comprar Put";
+    const sellLabel = isCall ? "Cara · Vender Call" : "Cara · Vender Put";
+    const signalDir = analizadorCombinedSignal(r.veRank, r.ivRank);
+    const tooltip = analizadorBuildSingleTooltip(r);
+    const tipAttr = ` data-tooltip="${tooltip.replace(/"/g, '&quot;')}"`;
+    const navAttr = ` data-nav-griegas data-strike="${r.strike}" data-is-call="${isCall ? '1' : '0'}"`;
+    let badge;
+    if (signalDir === null) badge = `<span class="signal-badge signal-neutral"${tipAttr}${navAttr}>Sin historial</span>`;
+    else if (signalDir < 0) badge = `<span class="signal-badge signal-buy"${tipAttr}${navAttr}>${buyLabel}</span>`;
+    else if (signalDir > 0) badge = `<span class="signal-badge signal-sell"${tipAttr}${navAttr}>${sellLabel}</span>`;
+    else badge = `<span class="signal-badge signal-neutral"${tipAttr}${navAttr}>Neutral</span>`;
+    const ivStr = (r.iv !== null && Number.isFinite(r.iv)) ? `${(r.iv * 100).toFixed(2)}%` : "--";
+    return `<tr>
+      <td>${formatNumber(r.strike, 0)}</td>
+      <td>${formatNumber(r.price, 2)}</td>
+      <td>${formatNumber(r.ve, 2)}</td>
+      <td>${(r.veRatio * 100).toFixed(2)}%</td>
+      ${analizadorRankCell(r.veRank)}
+      <td>${ivStr}</td>
+      ${analizadorRankCell(r.ivRank)}
+      <td>${badge}</td>
+    </tr>`;
+  }).join("");
+  tbody.innerHTML = html;
+}
+
+function renderAnalizadorFigurasTable(rows, tbody, filters) {
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="placeholder">Sin figuras disponibles.</td></tr>`;
+    return;
+  }
+  const visibleRows = rows.filter(r => {
+    if (r.rank === null || !Number.isFinite(r.rank)) return filters.showSinHistorial;
+    if (r.rank < 30) return filters.showBarata;
+    if (r.rank > 70) return filters.showCara;
+    return filters.showNeutral;
+  });
+  if (!visibleRows.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="placeholder">Todas las figuras están ocultas por los filtros.</td></tr>`;
+    return;
+  }
+  const html = visibleRows.map(r => {
+    const tooltip = analizadorBuildFiguraTooltip(r);
+    const navAttrs = ` data-nav-chart data-s1="${r.s1}" data-s2="${r.s2}" data-opt-type="${r.optType}"`;
+    const badge = analizadorSignalBadge(r.rank, r.buyLabel, r.sellLabel, tooltip, navAttrs);
+    const costoStr = Number.isFinite(r.cost) ? formatNumber(r.cost, 2) : "--";
+    const normStr = Number.isFinite(r.norm) ? `${(r.norm * 100).toFixed(2)}%` : "--";
+    return `<tr>
+      <td>${r.name}</td>
+      <td>${formatNumber(r.s1, 0)} / ${formatNumber(r.s2, 0)}</td>
+      <td>${costoStr}</td>
+      <td>${normStr}</td>
+      ${analizadorRankCell(r.rank)}
+      <td>${badge}</td>
+    </tr>`;
+  }).join("");
+  tbody.innerHTML = html;
+}
+
+function renderAnalizadorRecomendaciones(signals, container) {
+  if (!signals.length) {
+    container.innerHTML = `<p class="placeholder">No hay señales destacadas (rank &lt;30% o &gt;70%).</p>`;
+    return;
+  }
+  const html = signals.map(s => {
+    const dir = s.rank < 50 ? "buy" : "sell";
+    const pct = s.rank.toFixed(1);
+    const fillPct = s.rank.toFixed(0);
+    const badge = dir === "buy"
+      ? `<span class="signal-badge signal-buy">${s.action}</span>`
+      : `<span class="signal-badge signal-sell">${s.action}</span>`;
+    return `<div class="reco-item reco-${dir}">
+      <span class="reco-label">${s.label}</span>
+      <div class="reco-rank-bar"><div class="reco-rank-fill" style="width:${fillPct}%"></div></div>
+      <span class="reco-rank">${pct}%</span>
+      ${badge}
+    </div>`;
+  }).join("");
+  container.innerHTML = html;
+}
+
+function renderAnalizador() {
+  if (state.viewMode !== "analizador") return;
+
+  const BAND = 0.30;
+  const ggal = getGreeksGgal();
+  if (!Number.isFinite(ggal) || ggal <= 0) {
+    const ph = `<tr><td colspan="8" class="placeholder">Sin datos de subyacente.</td></tr>`;
+    elements.analizadorCallsBody.innerHTML = ph;
+    elements.analizadorPutsBody.innerHTML = ph;
+    elements.analizadorFigurasBody.innerHTML = `<tr><td colspan="6" class="placeholder">Sin datos de subyacente.</td></tr>`;
+    elements.analizadorRecoBody.innerHTML = `<p class="placeholder">Sin datos de subyacente.</p>`;
+    return;
+  }
+
+  const liveEntry = state.liveEntry ?? state.historyByDate.at(-1);
+  if (!liveEntry) {
+    const ph = `<tr><td colspan="8" class="placeholder">Sin datos históricos.</td></tr>`;
+    elements.analizadorCallsBody.innerHTML = ph;
+    elements.analizadorPutsBody.innerHTML = ph;
+    elements.analizadorFigurasBody.innerHTML = `<tr><td colspan="6" class="placeholder">Sin datos históricos.</td></tr>`;
+    elements.analizadorRecoBody.innerHTML = `<p class="placeholder">Sin datos históricos.</p>`;
+    return;
+  }
+
+  const T = getGreeksT();
+  const r = parseFloat(elements.tasaRInput?.value || 0) / 100;
+
+  const nearStrikes = state.availableStrikes.filter(s => analizadorIsNearMoney(s, ggal, BAND));
+
+  const callRows = [];
+  const putRows = [];
+
+  for (const strike of nearStrikes) {
+    const sk = strikeKey(strike);
+
+    // Call
+    const cp = liveEntry.calls?.[sk];
+    if (Number.isFinite(cp) && cp > 0) {
+      const ve = getBaseExtrinsicValue(strike, cp, ggal, "call");
+      const veRatio = ve / ggal;
+      const histVe = getAnalizadorHistVeRatios(strike, true, BAND);
+      const veRank = histVe.length >= ANALIZADOR_MIN_HIST_SAMPLES ? percentileOf(veRatio, histVe) : null;
+      let iv = null, ivRank = null, histIvCount = 0;
+      if (Number.isFinite(T) && T > 0) {
+        iv = greeksBSComputeIV(cp, ggal, strike, T, r, true);
+        if (Number.isFinite(iv) && iv > 0) {
+          const histIV = getAnalizadorHistIVs(strike, true, BAND, r);
+          histIvCount = histIV.length;
+          ivRank = histIV.length >= ANALIZADOR_MIN_HIST_SAMPLES ? percentileOf(iv, histIV) : null;
+        } else {
+          iv = null;
+        }
+      }
+      callRows.push({ strike, price: cp, ve, veRatio, veRank, iv, ivRank, isCall: true, histVeCount: histVe.length, histIvCount });
+    }
+
+    // Put
+    const pp = liveEntry.puts?.[sk];
+    if (Number.isFinite(pp) && pp > 0) {
+      const ve = getBaseExtrinsicValue(strike, pp, ggal, "put");
+      const veRatio = ve / ggal;
+      const histVe = getAnalizadorHistVeRatios(strike, false, BAND);
+      const veRank = histVe.length >= ANALIZADOR_MIN_HIST_SAMPLES ? percentileOf(veRatio, histVe) : null;
+      let iv = null, ivRank = null, histIvCountPut = 0;
+      if (Number.isFinite(T) && T > 0) {
+        iv = greeksBSComputeIV(pp, ggal, strike, T, r, false);
+        if (Number.isFinite(iv) && iv > 0) {
+          const histIV = getAnalizadorHistIVs(strike, false, BAND, r);
+          histIvCountPut = histIV.length;
+          ivRank = histIV.length >= ANALIZADOR_MIN_HIST_SAMPLES ? percentileOf(iv, histIV) : null;
+        } else {
+          iv = null;
+        }
+      }
+      putRows.push({ strike, price: pp, ve, veRatio, veRank, iv, ivRank, isCall: false, histVeCount: histVe.length, histIvCount: histIvCountPut });
+    }
+  }
+
+  const analizadorFilters = {
+    showBarata: elements.analizadorFilterBarata.checked,
+    showCara: elements.analizadorFilterCara.checked,
+    showNeutral: elements.analizadorFilterNeutral.checked,
+    showSinHistorial: elements.analizadorFilterSinHistorial.checked
+  };
+  renderAnalizadorSingleTable(callRows, elements.analizadorCallsBody, analizadorFilters);
+  renderAnalizadorSingleTable(putRows, elements.analizadorPutsBody, analizadorFilters);
+
+  // Figuras: pares de near-money strikes separados por `dist` posiciones
+  const dist = clampInteger(elements.distanciaFigurasSelect.value, 1, 4, 1);
+  const figuraRows = [];
+  for (let i = 0; i < nearStrikes.length - dist; i++) {
+    const s1 = nearStrikes[i];
+    const s2 = nearStrikes[i + dist];
+    const sk1 = strikeKey(s1), sk2 = strikeKey(s2);
+    const width = s2 - s1;
+    if (width <= 0) continue;
+
+    const c1 = liveEntry.calls?.[sk1], c2 = liveEntry.calls?.[sk2];
+    const p1 = liveEntry.puts?.[sk1],  p2 = liveEntry.puts?.[sk2];
+
+    const addFigura = (name, figureType, cost, norm, buyLabel, sellLabel, optType) => {
+      if (!Number.isFinite(cost)) return;
+      const hist = getAnalizadorHistFiguraCost(s1, s2, figureType, BAND);
+      const rank = hist.length >= ANALIZADOR_MIN_HIST_SAMPLES ? percentileOf(norm, hist) : null;
+      figuraRows.push({ name, s1, s2, cost, norm, rank, buyLabel, sellLabel, histCount: hist.length, optType });
+    };
+
+    if (Number.isFinite(c1) && Number.isFinite(c2)) {
+      addFigura("Bull Call Spread", "bullcall", c1 - c2, (c1 - c2) / width,
+        "Barato · Comprar Bull", "Caro · Vender Bull", "call");
+      const rcCost = c1 - 2 * c2;
+      addFigura("Ratio Call 1×2", "callratio", rcCost, Math.abs(rcCost) / ggal,
+        "Crédito fino · Comprar RI Call", "Crédito rico · Vender RC Call", "call");
+      const riCost = 2 * c2 - c1;
+      addFigura("Ratio Inv. Call", "callri", riCost, riCost / ggal,
+        "Barato · Comprar RI Call", "Caro · Vender RI Call", "call");
+    }
+    if (Number.isFinite(p1) && Number.isFinite(p2)) {
+      addFigura("Bear Put Spread", "bearput", p2 - p1, (p2 - p1) / width,
+        "Barato · Comprar Bear", "Caro · Vender Bear", "put");
+      const rpCost = p2 - 2 * p1;
+      addFigura("Ratio Put 1×2", "putratio", rpCost, Math.abs(rpCost) / ggal,
+        "Crédito fino · Comprar RI Put", "Crédito rico · Vender RC Put", "put");
+      const riPCost = 2 * p1 - p2;
+      addFigura("Ratio Inv. Put", "putri", riPCost, riPCost / ggal,
+        "Barato · Comprar RI Put", "Caro · Vender RI Put", "put");
+    }
+  }
+
+  renderAnalizadorFigurasTable(figuraRows, elements.analizadorFigurasBody, analizadorFilters);
+
+  // Recomendaciones: señales no-neutrales ordenadas por distancia al 50%
+  const allSignals = [];
+  for (const r_ of callRows) {
+    if (r_.veRank !== null && Number.isFinite(r_.veRank) && (r_.veRank < 30 || r_.veRank > 70)) {
+      allSignals.push({ label: `Call ${formatNumber(r_.strike, 0)} — VE Rank`, rank: r_.veRank,
+        action: r_.veRank < 30 ? "Comprar Call" : "Vender Call" });
+    }
+    if (r_.ivRank !== null && Number.isFinite(r_.ivRank) && (r_.ivRank < 30 || r_.ivRank > 70)) {
+      allSignals.push({ label: `Call ${formatNumber(r_.strike, 0)} — IV Rank`, rank: r_.ivRank,
+        action: r_.ivRank < 30 ? "Comprar Call" : "Vender Call" });
+    }
+  }
+  for (const r_ of putRows) {
+    if (r_.veRank !== null && Number.isFinite(r_.veRank) && (r_.veRank < 30 || r_.veRank > 70)) {
+      allSignals.push({ label: `Put ${formatNumber(r_.strike, 0)} — VE Rank`, rank: r_.veRank,
+        action: r_.veRank < 30 ? "Comprar Put" : "Vender Put" });
+    }
+    if (r_.ivRank !== null && Number.isFinite(r_.ivRank) && (r_.ivRank < 30 || r_.ivRank > 70)) {
+      allSignals.push({ label: `Put ${formatNumber(r_.strike, 0)} — IV Rank`, rank: r_.ivRank,
+        action: r_.ivRank < 30 ? "Comprar Put" : "Vender Put" });
+    }
+  }
+  for (const f of figuraRows) {
+    if (f.rank !== null && Number.isFinite(f.rank) && (f.rank < 30 || f.rank > 70)) {
+      allSignals.push({ label: `${f.name} ${formatNumber(f.s1, 0)}/${formatNumber(f.s2, 0)}`, rank: f.rank,
+        action: f.rank < 30 ? f.buyLabel : f.sellLabel });
+    }
+  }
+  allSignals.sort((a, b) => Math.abs(b.rank - 50) - Math.abs(a.rank - 50));
+
+  renderAnalizadorRecomendaciones(allSignals, elements.analizadorRecoBody);
+}
+
+// ─── Navegación desde badges del Analizador ──────────────────────────────────
+[elements.analizadorCallsBody, elements.analizadorPutsBody].forEach(tbody => {
+  tbody.addEventListener("click", e => {
+    const badge = e.target.closest("[data-nav-griegas]");
+    if (!badge) return;
+    const strike = parseFloat(badge.dataset.strike);
+    const isCall = badge.dataset.isCall === "1";
+    if (!Number.isFinite(strike)) return;
+    state.griegasSelectedStrike = strike;
+    elements.griegasStrikeSelect.value = String(strike);
+    state.griegasOptionType = isCall ? "call" : "put";
+    updateOptionTypeButton(elements.griegasTypeButton, state.griegasOptionType);
+    state.griegasCruzar = false;
+    elements.griegasCruzarCheck.checked = false;
+    syncGriegasCruzarUi();
+    setViewMode("griegas");
+    renderTable();
+  });
+});
+
+elements.analizadorFigurasBody.addEventListener("click", e => {
+  const badge = e.target.closest("[data-nav-chart]");
+  if (!badge) return;
+  const s1 = parseFloat(badge.dataset.s1);
+  const s2 = parseFloat(badge.dataset.s2);
+  const optType = badge.dataset.optType;
+  if (!Number.isFinite(s1) || !Number.isFinite(s2)) return;
+  const lower = Math.min(s1, s2);
+  const upper = Math.max(s1, s2);
+  elements.base1Select.value = optType === "put" ? String(upper) : String(lower);
+  elements.base2Select.value = optType === "put" ? String(lower) : String(upper);
+  state.optionTypes.base1 = optType;
+  state.optionTypes.base2 = optType;
+  syncOptionTypeUi();
+  setViewMode("chart");
+  renderTable();
+});
+
+// ─── Tooltip flotante para badges de Analizador ──────────────────────────────
+(function() {
+  const tip = elements.analizadorTooltipEl;
+  let activeTarget = null;
+
+  document.addEventListener("mouseover", e => {
+    const badge = e.target.closest("[data-tooltip]");
+    if (!badge) return;
+    if (badge === activeTarget) return;
+    activeTarget = badge;
+    const text = badge.getAttribute("data-tooltip");
+    tip.innerHTML = text.replace(/\n/g, "<br>");
+    tip.hidden = false;
+    positionTip(badge);
+  });
+
+  document.addEventListener("mouseout", e => {
+    if (!activeTarget) return;
+    const to = e.relatedTarget;
+    if (to && (to === activeTarget || activeTarget.contains(to) || to === tip || tip.contains(to))) return;
+    tip.hidden = true;
+    activeTarget = null;
+  });
+
+  function positionTip(badge) {
+    const rect = badge.getBoundingClientRect();
+    const tipW = tip.offsetWidth || 280;
+    const tipH = tip.offsetHeight || 100;
+    const margin = 8;
+    let left = rect.left + rect.width / 2 - tipW / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - tipW - margin));
+    let top = rect.top - tipH - 8;
+    if (top < margin) top = rect.bottom + 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+})();

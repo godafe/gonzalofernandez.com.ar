@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Resumen GGAL</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="lightweight-charts.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
@@ -22,6 +23,8 @@
         <button id="ratioModeButton" type="button" class="mode-button" data-mode="ratio">Ratio</button>
         <button id="tasasModeButton" type="button" class="mode-button" data-mode="tasas">Tasas</button>
         <button id="griegasModeButton" type="button" class="mode-button" data-mode="griegas">Griegas</button>
+        <button id="analizadorModeButton" type="button" class="mode-button" data-mode="analizador">Analizador</button>
+        <button id="liveChartModeButton" type="button" class="mode-button" data-mode="livechart">Live Chart</button>
       </div>
       <button id="refreshButton" type="button" class="mode-button settings-gear-button" aria-label="Recargar datos" title="Recargar datos">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -219,6 +222,38 @@
             <div class="greek-param-wrap">
               <span id="ggalOverrideLabel" class="greek-param-label" title="Doble click para editar manualmente"></span>
               <input id="ggalOverrideInput" type="number" step="5" min="0" class="greek-param-input greek-param-overridden" hidden>
+            </div>
+          </div>
+
+          <label id="distanciaFigurasField" class="field" hidden>
+            <span>Distancia Figuras</span>
+            <select id="distanciaFigurasSelect">
+              <option value="1">1 (adyacente)</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </label>
+
+          <div id="analizadorFiltersField" class="field analizador-filters-field" hidden>
+            <span>Mostrar señales</span>
+            <div class="analizador-filters">
+              <span class="analizador-filter-item">
+                <input type="checkbox" id="analizadorFilterBarata" checked>
+                <label for="analizadorFilterBarata" class="analizador-filter-badge filter-barata">Barata</label>
+              </span>
+              <span class="analizador-filter-item">
+                <input type="checkbox" id="analizadorFilterCara" checked>
+                <label for="analizadorFilterCara" class="analizador-filter-badge filter-cara">Cara</label>
+              </span>
+              <span class="analizador-filter-item">
+                <input type="checkbox" id="analizadorFilterNeutral" checked>
+                <label for="analizadorFilterNeutral" class="analizador-filter-badge filter-neutral">Neutral</label>
+              </span>
+              <span class="analizador-filter-item">
+                <input type="checkbox" id="analizadorFilterSinHistorial" checked>
+                <label for="analizadorFilterSinHistorial" class="analizador-filter-badge filter-neutral">Sin historial</label>
+              </span>
             </div>
           </div>
         </div>
@@ -912,6 +947,136 @@
       </article>
     </section>
 
+    <section id="analizadorSection" hidden>
+      <article class="chart-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <p class="chart-kicker">Análisis por Base</p>
+            <h2>Calls</h2>
+          </div>
+          <button id="analizadorCallsCollapseButton" type="button" class="caret-button" aria-expanded="true" aria-controls="analizadorCallsPanelBody" aria-label="Colapsar tabla de calls">
+            <span class="caret-icon">&#9662;</span>
+          </button>
+        </div>
+        <div id="analizadorCallsPanelBody" class="panel-body">
+          <div class="chain-table-wrap">
+            <table class="chain-table">
+              <thead>
+                <tr>
+                  <th>Strike</th>
+                  <th>Precio</th>
+                  <th class="th-hint" data-tooltip="Valor Extrínseco: la parte de la prima que excede el valor intrínseco. Incluye valor tiempo y volatilidad implícita. Disminuye con el paso del tiempo (theta).">VE</th>
+                  <th class="th-hint" data-tooltip="VE como porcentaje del precio del subyacente. Normaliza el valor extrínseco para poder compararlo entre distintos momentos y niveles de precio del activo.">VE/Spot</th>
+                  <th class="th-hint" data-tooltip="Percentil histórico de VE/Spot en el rango ±30% de moneyness.&#10;0% → base más barata que toda la historia.&#10;100% → base más cara que toda la historia.&#10;Señal de compra si &lt;30%, venta si &gt;70%.">VE Rank</th>
+                  <th class="th-hint" data-tooltip="Volatilidad Implícita calculada con Black-Scholes a partir del precio actual de la opción. Refleja la expectativa del mercado sobre la magnitud de los movimientos futuros del subyacente. Requiere DTE válido.">IV</th>
+                  <th class="th-hint" data-tooltip="Percentil histórico de IV en el rango ±30% de moneyness.&#10;0% → IV más baja que toda la historia (volatilidad barata).&#10;100% → IV más alta (volatilidad cara).&#10;Señal de compra si &lt;30%, venta si &gt;70%.">IV Rank</th>
+                  <th>Señal</th>
+                </tr>
+              </thead>
+              <tbody id="analizadorCallsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <article class="chart-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <p class="chart-kicker">Análisis por Base</p>
+            <h2>Puts</h2>
+          </div>
+          <button id="analizadorPutsCollapseButton" type="button" class="caret-button" aria-expanded="true" aria-controls="analizadorPutsPanelBody" aria-label="Colapsar tabla de puts">
+            <span class="caret-icon">&#9662;</span>
+          </button>
+        </div>
+        <div id="analizadorPutsPanelBody" class="panel-body">
+          <div class="chain-table-wrap">
+            <table class="chain-table">
+              <thead>
+                <tr>
+                  <th>Strike</th>
+                  <th>Precio</th>
+                  <th class="th-hint" data-tooltip="Valor Extrínseco: la parte de la prima que excede el valor intrínseco. Incluye valor tiempo y volatilidad implícita. Disminuye con el paso del tiempo (theta).">VE</th>
+                  <th class="th-hint" data-tooltip="VE como porcentaje del precio del subyacente. Normaliza el valor extrínseco para poder compararlo entre distintos momentos y niveles de precio del activo.">VE/Spot</th>
+                  <th class="th-hint" data-tooltip="Percentil histórico de VE/Spot en el rango ±30% de moneyness.&#10;0% → base más barata que toda la historia.&#10;100% → base más cara que toda la historia.&#10;Señal de compra si &lt;30%, venta si &gt;70%.">VE Rank</th>
+                  <th class="th-hint" data-tooltip="Volatilidad Implícita calculada con Black-Scholes a partir del precio actual de la opción. Refleja la expectativa del mercado sobre la magnitud de los movimientos futuros del subyacente. Requiere DTE válido.">IV</th>
+                  <th class="th-hint" data-tooltip="Percentil histórico de IV en el rango ±30% de moneyness.&#10;0% → IV más baja que toda la historia (volatilidad barata).&#10;100% → IV más alta (volatilidad cara).&#10;Señal de compra si &lt;30%, venta si &gt;70%.">IV Rank</th>
+                  <th>Señal</th>
+                </tr>
+              </thead>
+              <tbody id="analizadorPutsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <article class="chart-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <p class="chart-kicker">Análisis de Figuras</p>
+            <h2>Figuras</h2>
+          </div>
+          <button id="analizadorFigurasCollapseButton" type="button" class="caret-button" aria-expanded="true" aria-controls="analizadorFigurasPanelBody" aria-label="Colapsar tabla de figuras">
+            <span class="caret-icon">&#9662;</span>
+          </button>
+        </div>
+        <div id="analizadorFigurasPanelBody" class="panel-body">
+          <div class="chain-table-wrap">
+            <table class="chain-table">
+              <thead>
+                <tr>
+                  <th>Figura</th>
+                  <th>Bases</th>
+                  <th>Costo</th>
+                  <th>Costo Norm.</th>
+                  <th>Rank</th>
+                  <th>Señal</th>
+                </tr>
+              </thead>
+              <tbody id="analizadorFigurasBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </article>
+
+      <article class="chart-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <p class="chart-kicker">Resumen</p>
+            <h2>Recomendaciones</h2>
+          </div>
+          <button id="analizadorRecoCollapseButton" type="button" class="caret-button" aria-expanded="true" aria-controls="analizadorRecoPanelBody" aria-label="Colapsar recomendaciones">
+            <span class="caret-icon">&#9662;</span>
+          </button>
+        </div>
+        <div id="analizadorRecoPanelBody" class="panel-body">
+          <div id="analizadorRecoBody"></div>
+        </div>
+      </article>
+    </section>
+
+    <section id="liveChartSection" hidden>
+      <article class="chart-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <p class="chart-kicker">GGAL &middot; Intradiario</p>
+            <h2>Live Chart</h2>
+          </div>
+          <div class="panel-header-actions">
+            <select id="liveChartTickerSelect" class="live-chart-ticker-select"></select>
+            <span id="liveChartFormulaLabel" class="live-chart-formula-label" hidden></span>
+            <button id="liveChartPurgeButton" type="button" class="mode-button" title="Purgar datos y re-descargar desde el lunes actual">Purgar</button>
+            <button id="liveChartCollapseButton" type="button" class="caret-button" aria-expanded="true" aria-controls="liveChartPanelBody" aria-label="Colapsar">
+              <span class="caret-icon">&#9662;</span>
+            </button>
+          </div>
+        </div>
+        <div id="liveChartPanelBody" class="panel-body">
+          <div id="liveChartContainer" class="live-chart-container"></div>
+        </div>
+      </article>
+    </section>
+
     <div id="panelSettingsModal" class="modal-overlay" hidden>
       <div class="modal-dialog">
         <div class="modal-header">
@@ -934,6 +1099,7 @@
         </div>
       </div>
     </div>
+    <div id="analizadorTooltipEl" class="analizador-tooltip" hidden></div>
   </main>
 
   <script src="greeks-bs.js"></script>
